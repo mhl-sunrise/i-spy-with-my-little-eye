@@ -1,0 +1,100 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subdomain Finder</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    font: 15px/1.5 system-ui, sans-serif;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 2rem 1rem;
+  }
+  h1 { font-size: 1.4rem; margin: 0 0 1rem; }
+  form { display: flex; gap: .5rem; }
+  input, button {
+    font: inherit;
+    padding: .6rem .8rem;
+    border: 1px solid #888;
+    border-radius: 6px;
+    background: Field;
+    color: FieldText;
+  }
+  #domain { flex: 1; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  #bar { display: flex; gap: .5rem; align-items: center; margin: 1rem 0 .5rem; }
+  #count { color: #888; font-size: .9rem; }
+  #filter { flex: 1; }
+  #filter:empty { display: none; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { padding: .25rem 0; border-bottom: 1px solid #8883; font-family: ui-monospace, monospace; word-break: break-all; }
+  a { color: inherit; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .msg { color: #888; padding: 1rem 0; }
+  .err { color: #c33; }
+</style>
+
+<h1>Subdomain Finder</h1>
+
+<form id="f">
+  <input id="domain" placeholder="example.com" autofocus autocomplete="off" spellcheck="false">
+  <button>Search</button>
+</form>
+
+<div id="bar" hidden>
+  <input id="filter" placeholder="filter…" autocomplete="off">
+  <span id="count"></span>
+  <button id="copy" type="button">Copy all</button>
+</div>
+
+<div id="out"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let all = [];
+
+$('#f').onsubmit = async e => {
+  e.preventDefault();
+  const domain = $('#domain').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  if (!domain) return;
+
+  const btn = $('#f button');
+  btn.disabled = true;
+  $('#bar').hidden = true;
+  $('#out').innerHTML = '<p class="msg">Searching…</p>';
+
+  try {
+    const res = await fetch('https://crt.name/v1/search?apex=' + encodeURIComponent(domain));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const text = await res.text();
+    all = [...new Set(text.trim().split('\n').map(s => s.trim()).filter(Boolean))].sort();
+
+    if (!all.length) { $('#out').innerHTML = '<p class="msg">No subdomains found.</p>'; return; }
+    $('#bar').hidden = false;
+    $('#filter').value = '';
+    render(all);
+  } catch (err) {
+    $('#out').innerHTML = '<p class="msg err">Failed: ' + err.message +
+      '. If this is a CORS error, the crt.name API needs an Access-Control-Allow-Origin header.</p>';
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+$('#filter').oninput = e => {
+  const q = e.target.value.toLowerCase();
+  render(all.filter(s => s.toLowerCase().includes(q)));
+};
+
+$('#copy').onclick = () => navigator.clipboard.writeText(all.join('\n'));
+
+function render(list) {
+  $('#count').textContent = list.length + ' of ' + all.length;
+  const host = s => s.replace(/^\*\./, '');
+  $('#out').innerHTML = '<ul>' + list.map(s =>
+    `<li><a href="https://${host(s)}" target="_blank" rel="noopener">${s}</a></li>`
+  ).join('') + '</ul>';
+}
+</script>
